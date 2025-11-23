@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Smart Canteen Ordering System</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif}
+    body{background:#f2f4f8;color:#222}
+    header{background:#007bff;color:white;padding:12px 20px;text-align:center;font-size:22px;font-weight:600}
+    main{display:grid;grid-template-columns:2fr 1fr;gap:20px;padding:20px}
+    .menu-section h2{margin-bottom:10px}
+    .search-bar{display:flex;gap:8px;margin-bottom:12px}
+    .search-bar input{padding:8px;border:1px solid #ccc;border-radius:6px;flex:1}
+    .search-bar button{padding:8px 12px;border:none;border-radius:6px;cursor:pointer}
+    .primary{background:#007bff;color:white}
+    .secondary{background:#ddd}
+    .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+    .card{background:white;padding:12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.1)}
+    .card h4{margin-bottom:4px}
+    .card p{font-size:13px;margin-bottom:6px;color:#555}
+    .card .price{font-weight:700;margin:6px 0}
+    .card button{background:#007bff;color:white;padding:6px 10px;border:none;border-radius:6px;cursor:pointer;margin-right:6px}
+    .cart{background:white;padding:12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.1);height:fit-content}
+    .cart h3{margin-bottom:10px}
+    .cart-row{border-bottom:1px solid #eee;padding:6px 0}
+    .qty-btn{padding:2px 6px;margin:0 2px;border:none;border-radius:4px;background:#007bff;color:white;cursor:pointer}
+    .delete-btn{background:#dc3545;color:white;border:none;border-radius:4px;padding:2px 6px;margin-left:6px;cursor:pointer}
+    .total{margin-top:10px;font-weight:700}
+    .buy-btn{margin-top:10px;background:#28a745;color:white;padding:6px 10px;border:none;border-radius:6px;cursor:pointer;width:100%}
+    .orders-btn{background:#17a2b8;color:white;padding:6px 10px;border:none;border-radius:6px;cursor:pointer;width:100%;margin-top:6px}
+    .success{display:none;margin-top:8px;padding:8px;background:#d4edda;color:#155724;border-radius:6px;text-align:center}
+    .modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);justify-content:center;align-items:center;z-index:100}
+    .modal-content{background:white;padding:20px;border-radius:10px;max-width:400px;width:90%;max-height:80vh;overflow:auto}
+    .modal-content h3{margin-bottom:10px}
+    .modal-content button{margin-top:10px;padding:8px 12px;border:none;border-radius:6px;cursor:pointer}
+    .confirm-btn{background:#007bff;color:white}
+    .cancel-btn{background:#dc3545;color:white;margin-left:8px}
+    @media(max-width:800px){main{grid-template-columns:1fr}}
+  </style>
+
+  <!-- EmailJS SDK (official CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+  <script>
+    (function() {
+      try {
+        emailjs.init("ohS-5XSdspG28FQ_-"); // ← REPLACE with your EmailJS Public Key
+        console.log("EmailJS initialized");
+      } catch (e) {
+        console.error("Failed to initialize EmailJS:", e);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header>Smart Canteen Ordering System</header>
+
+  <main>
+    <section class="menu-section">
+      <div class="search-bar">
+        <input id="searchInput" placeholder="Search food item..." />
+        <input id="budgetInput" type="number" min="0" placeholder="Max ₹" />
+        <button class="primary" onclick="searchItems()">Search</button>
+        <button class="secondary" onclick="resetSearch()">Clear</button>
+      </div>
+      <h2>Menu</h2>
+      <div id="menu" class="items"></div>
+    </section>
+
+    <aside class="cart">
+      <h3>🛒 Your Cart</h3>
+      <div id="cartItems"></div>
+      <div class="total">Total: ₹<span id="totalPrice">0</span></div>
+      <button class="buy-btn" onclick="openCheckout()">Place Order</button>
+      <button class="orders-btn" onclick="viewOrders()">📋 View My Orders</button>
+      <div id="successMsg" class="success">✅ Order Placed Successfully!</div>
+    </aside>
+  </main>
+
+  <!-- Checkout Modal -->
+  <div id="checkoutModal" class="modal">
+    <div class="modal-content">
+      <h3>Checkout</h3>
+      <div id="orderSummary"></div>
+      <label>Address:</label>
+      <textarea id="address" rows="3" placeholder="Enter delivery address" style="width:100%;margin-top:6px;"></textarea>
+      <label style="margin-top:10px;">Payment:</label>
+      <select id="payment" style="width:100%;margin-top:6px;">
+        <option value="">-- Select Payment Method --</option>
+        <option>Cash on Delivery</option>
+        <option>Online Payment</option>
+      </select>
+      <div style="margin-top:10px;text-align:right;">
+        <button class="confirm-btn" onclick="confirmOrder()">Confirm</button>
+        <button class="cancel-btn" onclick="closeCheckout()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Customize Modal -->
+  <div id="customizeModal" class="modal">
+    <div class="modal-content">
+      <h3>Customize Ingredients</h3>
+      <div id="mandatoryList" style="margin-bottom:10px;"></div>
+      <div id="customizeOptions"></div>
+      <div style="margin-top:10px;text-align:right;">
+        <button class="confirm-btn" onclick="saveCustomization()">Add to Cart</button>
+        <button class="cancel-btn" onclick="closeCustomize()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Orders Modal -->
+  <div id="ordersModal" class="modal">
+    <div class="modal-content">
+      <h3>My Orders</h3>
+      <div id="ordersList"></div>
+      <div style="text-align:right;">
+        <button class="cancel-btn" onclick="closeOrders()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+   const allItems = [
+  {id:1,name:"Veg Sandwich",desc:"Whole wheat sandwich with fresh veggies",price:40,mandatory:["Bread","Lettuce"],optional:["Tomato","Cucumber","Cheese"]},
+  {id:2,name:"Egg Roll",desc:"Tasty egg roll with onions & spices",price:35,mandatory:["Egg"],optional:["Onion","Chili","Sauce"]},
+  {id:3,name:"Chicken Biryani",desc:"Flavourful biryani with chicken",price:120,mandatory:["Rice","Chicken"],optional:["Spices","Yogurt","Onion"]},
+  {id:4,name:"Paneer Biryani",desc:"Delicious paneer biryani",price:110,mandatory:["Rice","Paneer"],optional:["Spices","Coriander","Onion"]},
+  {id:5,name:"Idli Sambar",desc:"Soft idlis served with hot sambar",price:50,mandatory:["Rice Batter"],optional:["Lentils","Tamarind","Spices"]},
+
+  {id:6,name:"Masala Dosa",desc:"Crispy dosa with masala filling",price:60,mandatory:["Rice Batter","Potato"],optional:["Onion","Coriander","Ghee"]},
+  {id:7,name:"Plain Dosa",desc:"Simple and healthy dosa",price:45,mandatory:["Rice Batter"],optional:["Ghee","Chutney"]},
+  {id:8,name:"Puri Curry",desc:"Hot puris with aloo curry",price:55,mandatory:["Wheat Flour"],optional:["Potato","Spices"]},
+  {id:9,name:"Chapati Curry",desc:"Chapati served with sabzi",price:50,mandatory:["Wheat"],optional:["Curry","Onion"]},
+  {id:10,name:"Chicken Curry",desc:"Spicy chicken curry",price:130,mandatory:["Chicken"],optional:["Masala","Spices","Oil"]},
+
+  {id:11,name:"Veg Fried Rice",desc:"Fried rice with veggies",price:90,mandatory:["Rice"],optional:["Carrot","Beans","Capsicum"]},
+  {id:12,name:"Chicken Fried Rice",desc:"Chicken fried rice",price:110,mandatory:["Rice","Chicken"],optional:["Egg","Sauce"]},
+  {id:13,name:"Veg Noodles",desc:"Noodles with vegetables",price:80,mandatory:["Noodles"],optional:["Onion","Carrot","Sauce"]},
+  {id:14,name:"Chicken Noodles",desc:"Noodles with chicken",price:100,mandatory:["Noodles","Chicken"],optional:["Egg","Sauce"]},
+  {id:15,name:"Paratha",desc:"Layered paratha",price:30,mandatory:["Wheat"],optional:["Butter","Curd"]},
+
+  {id:16,name:"Aloo Paratha",desc:"Stuffed aloo paratha",price:45,mandatory:["Wheat","Potato"],optional:["Butter","Curd"]},
+  {id:17,name:"Paneer Paratha",desc:"Paneer stuffed paratha",price:60,mandatory:["Wheat","Paneer"],optional:["Butter","Curd"]},
+  {id:18,name:"Veg Pizza",desc:"Fresh veggie pizza",price:150,mandatory:["Base","Cheese"],optional:["Onion","Corn","Capsicum"]},
+  {id:19,name:"Chicken Pizza",desc:"Chicken-loaded pizza",price:180,mandatory:["Base","Cheese","Chicken"],optional:["Corn","Onion"]},
+  {id:20,name:"French Fries",desc:"Crispy fries",price:60,mandatory:["Potato"],optional:["Salt","Sauce"]},
+
+  {id:21,name:"Burger",desc:"Veg burger with patty",price:70,mandatory:["Bun","Patty"],optional:["Cheese","Tomato","Onion"]},
+  {id:22,name:"Chicken Burger",desc:"Chicken burger meal",price:90,mandatory:["Bun","Chicken Patty"],optional:["Cheese","Lettuce"]},
+  {id:23,name:"Samosa",desc:"Crispy samosa",price:15,mandatory:["Potato"],optional:["Peas","Spices"]},
+  {id:24,name:"Veg Puff",desc:"Baked vegetable puff",price:20,mandatory:["Maida"],optional:["Veg Filling"]},
+  {id:25,name:"Chicken Puff",desc:"Puff with chicken filling",price:30,mandatory:["Maida","Chicken"],optional:["Spices"]},
+
+  {id:26,name:"Omelette",desc:"Egg omelette",price:25,mandatory:["Egg"],optional:["Onion","Chili","Oil"]},
+  {id:27,name:"Boiled Egg",desc:"Protein rich boiled egg",price:12,mandatory:["Egg"],optional:["Salt"]},
+  {id:28,name:"Chole Bhature",desc:"Punjabi style combo",price:70,mandatory:["Chole","Flour"],optional:["Onion","Lemon"]},
+  {id:29,name:"Pav Bhaji",desc:"Mumbai style pav bhaji",price:65,mandatory:["Bread","Bhaji"],optional:["Onion","Butter"]},
+  {id:30,name:"Upma",desc:"Rava upma breakfast",price:40,mandatory:["Rava"],optional:["Peas","Carrot"]},
+
+  {id:31,name:"Poha",desc:"Flattened rice breakfast",price:35,mandatory:["Poha"],optional:["Onion","Lemon"]},
+  {id:32,name:"Poori Aloo",desc:"Puri with aloo curry",price:55,mandatory:["Wheat"],optional:["Potato"]},
+  {id:33,name:"Rice & Dal",desc:"Rice with dal curry",price:60,mandatory:["Rice","Dal"],optional:["Ghee"]},
+  {id:34,name:"Curd Rice",desc:"South Indian curd rice",price:50,mandatory:["Rice","Curd"],optional:["Coriander","Pomegranate"]},
+  {id:35,name:"Tomato Rice",desc:"Masala tomato rice",price:70,mandatory:["Rice","Tomato"],optional:["Peanuts","Coriander"]},
+
+  {id:36,name:"Lemon Rice",desc:"Tangy lemon rice",price:65,mandatory:["Rice","Lemon"],optional:["Peanuts"]},
+  {id:37,name:"Chapati Egg Curry",desc:"Chapati with egg curry",price:80,mandatory:["Wheat","Egg"],optional:["Onion"]},
+  {id:38,name:"Chicken Rice Bowl",desc:"Protein packed rice bowl",price:140,mandatory:["Rice","Chicken"],optional:["Veggies"]},
+  {id:39,name:"Veg Thali",desc:"Mini veg meal",price:100,mandatory:["Rice","Sabzi"],optional:["Curd","Chapati"]},
+  {id:40,name:"Non-Veg Thali",desc:"Chicken thali meal",price:150,mandatory:["Rice","Chicken"],optional:["Curd","Chapati"]},
+
+  {id:41,name:"Tea",desc:"Hot tea",price:10,mandatory:["Tea Powder"],optional:["Sugar","Milk"]},
+  {id:42,name:"Coffee",desc:"Hot coffee",price:15,mandatory:["Coffee"],optional:["Milk","Sugar"]},
+  {id:43,name:"Boost",desc:"Energy drink",price:20,mandatory:["Boost"],optional:["Milk","Sugar"]},
+  {id:44,name:"Milk",desc:"Plain milk",price:12,mandatory:["Milk"],optional:["Sugar"]},
+  {id:45,name:"Cold Coffee",desc:"Chilled cold coffee",price:50,mandatory:["Coffee"],optional:["Ice","Sugar"]},
+
+  {id:46,name:"Chocolate Shake",desc:"Rich chocolate shake",price:70,mandatory:["Milk"],optional:["Chocolate","Sugar"]},
+  {id:47,name:"Banana Shake",desc:"Healthy banana shake",price:60,mandatory:["Milk","Banana"],optional:["Sugar"]},
+  {id:48,name:"Mango Juice",desc:"Fresh mango juice",price:50,mandatory:["Mango"],optional:["Sugar"]},
+  {id:49,name:"Apple Juice",desc:"Healthy apple juice",price:55,mandatory:["Apple"],optional:["Sugar"]},
+  {id:50,name:"Lemon Juice",desc:"Refreshing lemon juice",price:20,mandatory:["Lemon"],optional:["Sugar","Salt"]}
+];
+
+    let menuItems = [...allItems];
+    let cart = [];
+    let orderHistory = [];
+    let currentCustomize = null;
+
+    function renderMenu(){
+      const menu=document.getElementById("menu");
+      menu.innerHTML="";
+      if(menuItems.length===0){menu.innerHTML="<p>No items found.</p>";return;}
+      menuItems.forEach(it=>{
+        const card=document.createElement("div");
+        card.className="card";
+        card.innerHTML=`
+          <h4>${it.name}</h4>
+          <p>${it.desc}</p>
+          <div class="price">₹${it.price}</div>
+          <button onclick="addToCart(${it.id})">Add</button>
+          <button onclick="openCustomize(${it.id})">Customize</button>`;
+        menu.appendChild(card);
+      });
+    }
+
+    function addToCart(id, custom=null){
+      const item=allItems.find(x=>x.id===id);
+      if(!item)return;
+      const ingredients=custom||[...item.mandatory,...item.optional];
+      const existing=cart.find(c=>c.id===id && JSON.stringify(c.ingredients)===JSON.stringify(ingredients));
+      if(existing){existing.qty++;}
+      else{cart.push({...item,ingredients,qty:1});}
+      renderCart();
+    }
+
+    function renderCart(){
+      const cartDiv=document.getElementById("cartItems");
+      cartDiv.innerHTML="";
+      let total=0;
+      cart.forEach((c,i)=>{
+        total+=c.price*c.qty;
+        const row=document.createElement("div");
+        row.className="cart-row";
+        row.innerHTML=`
+          <div><b>${c.name}</b> (₹${c.price})<br>
+          <small>Ingredients: ${c.ingredients.join(", ")}</small></div>
+          <div style="margin-top:4px;">
+            <button class="qty-btn" onclick="changeQty(${i},-1)">-</button>
+            ${c.qty}
+            <button class="qty-btn" onclick="changeQty(${i},1)">+</button>
+            = ₹${c.price*c.qty}
+            <button class="delete-btn" onclick="deleteItem(${i})">🗑</button>
+          </div>`;
+        cartDiv.appendChild(row);
+      });
+      document.getElementById("totalPrice").innerText=total.toFixed(2);
+    }
+
+    function changeQty(i,d){cart[i].qty+=d;if(cart[i].qty<=0)cart.splice(i,1);renderCart();}
+    function deleteItem(i){cart.splice(i,1);renderCart();}
+
+    function openCustomize(id){
+      currentCustomize=id;
+      const it=allItems.find(x=>x.id===id);
+      const options=document.getElementById("customizeOptions");
+      const mandatory=document.getElementById("mandatoryList");
+      mandatory.innerHTML="<b>Mandatory Ingredients:</b> "+it.mandatory.join(", ");
+      options.innerHTML="<b>Optional Ingredients:</b><br>";
+      it.optional.forEach(ing=>{
+        options.innerHTML+=`<label><input type="checkbox" value="${ing}" checked> ${ing}</label><br>`;
+      });
+      document.getElementById("customizeModal").style.display="flex";
+    }
+
+    function closeCustomize(){document.getElementById("customizeModal").style.display="none";}
+    function saveCustomization(){
+      const it=allItems.find(x=>x.id===currentCustomize);
+      const selected=Array.from(document.querySelectorAll("#customizeOptions input:checked")).map(i=>i.value);
+      const finalIngr=[...it.mandatory,...selected];
+      addToCart(currentCustomize,finalIngr);
+      closeCustomize();
+    }
+
+    function searchItems(){
+      const q=document.getElementById("searchInput").value.toLowerCase();
+      const b=parseFloat(document.getElementById("budgetInput").value);
+      menuItems=allItems.filter(it=>{
+        const matchesName=it.name.toLowerCase().includes(q);
+        const matchesBudget=isNaN(b)||it.price<=b;
+        return matchesName&&matchesBudget;
+      });
+      renderMenu();
+    }
+    function resetSearch(){
+      document.getElementById("searchInput").value="";
+      document.getElementById("budgetInput").value="";
+      menuItems=[...allItems];
+      renderMenu();
+    }
+
+    function openCheckout(){
+      if(cart.length===0)return alert("Cart is empty");
+      const modal=document.getElementById("checkoutModal");
+      modal.style.display="flex";
+      const summary=document.getElementById("orderSummary");
+      let html="<ul>";
+      let total=0;
+      cart.forEach(c=>{total+=c.price*c.qty;html+=`<li>${c.name} x ${c.qty} (Ingredients: ${c.ingredients.join(", ")}) = ₹${c.price*c.qty}</li>`;});
+      html+=`</ul><b>Total: ₹${total.toFixed(2)}</b>`;
+      summary.innerHTML=html;
+    }
+    function closeCheckout(){document.getElementById("checkoutModal").style.display="none";}
+
+    // Confirm Order — with EmailJS email sending
+    function confirmOrder() {
+      try {
+        if (typeof emailjs === "undefined") {
+          alert("EmailJS SDK not loaded. Open console for details.");
+          console.error("emailjs is undefined");
+          return;
+        }
+
+        const address = document.getElementById("address").value.trim();
+        const payment = document.getElementById("payment").value;
+        if (!address) return alert("Enter address");
+        if (!payment) return alert("Select payment method");
+
+        const orderTime = new Date().toLocaleString();
+        const total = cart.reduce((s, c) => s + c.price * c.qty, 0);
+        orderHistory.push({ time: orderTime, items: [...cart], total });
+
+        let itemsList = cart.map(it => `${it.name} x ${it.qty} = ₹${it.price * it.qty}`).join("\n");
+        let message = `
+🛍️ Smart Canteen Order
+-------------------------
+${itemsList}
+-------------------------
+Total: ₹${total.toFixed(2)}
+Address: ${address}
+Payment: ${payment}
+Time: ${orderTime}
+`;
+
+        const params = {
+          to_email: "dachepalliphanikumar@gmail.com",
+          from_name: "Smart Canteen System",
+          message: message,
+        };
+
+        // ← REPLACE these with your EmailJS Service ID & Template ID
+        const SERVICE_ID = "service_7ym057p";     // e.g. "service_xxx"
+        const TEMPLATE_ID = "template_flxank7";  // e.g. "template_abc"
+
+        console.log("Sending email with params:", { SERVICE_ID, TEMPLATE_ID, params });
+
+        emailjs.send(SERVICE_ID, TEMPLATE_ID, params)
+          .then(() => {
+            console.log("Email sent successfully");
+            alert("✅ Order sent via email successfully!");
+            cart = [];
+            renderCart();
+            closeCheckout();
+            const msg = document.getElementById("successMsg");
+            msg.style.display = "block";
+            setTimeout(() => msg.style.display = "none", 4000);
+          })
+          .catch(err => {
+            console.error("EmailJS send error:", err);
+            alert("❌ Failed to send email. See console for details.");
+          });
+      } catch (err) {
+        console.error("confirmOrder error:", err);
+        alert("An unexpected error occurred. Check console.");
+      }
+    }
+
+    function viewOrders(){
+      const modal=document.getElementById("ordersModal");
+      const list=document.getElementById("ordersList");
+      list.innerHTML="";
+      if(orderHistory.length===0) list.innerHTML="<p>No previous orders.</p>";
+      else orderHistory.slice().reverse().forEach((order,idx)=>{
+        let html=`<div style='border-bottom:1px solid #ccc;margin-bottom:8px;padding-bottom:6px;'>
+          <b>Order ${orderHistory.length-idx}</b> - <small>${order.time}</small><br><ul>`;
+        order.items.forEach(it=>{html+=`<li>${it.name} x ${it.qty} (₹${it.price*it.qty})</li>`;});
+        html+=`</ul><b>Total: ₹${order.total.toFixed(2)}</b></div>`;
+        list.innerHTML+=html;
+      });
+      modal.style.display="flex";
+    }
+    function closeOrders(){document.getElementById("ordersModal").style.display="none";}
+    renderMenu();
+  </script>
+</body>
+</html>
